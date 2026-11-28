@@ -1,0 +1,345 @@
+// HelpdeskX data model.
+// Every tenant-owned row carries workspaceId so each query can be scoped to the
+// workspace in the URL. Times are UTC timestamptz. Attachment bytes live in the
+// storage directory, never in the database; only metadata is stored here.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  AGENT
+  CUSTOMER
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  ON_HOLD
+  SOLVED
+  CLOSED
+}
+
+enum Priority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TicketChannel {
+  PORTAL
+  AGENT
+}
+
+enum EventType {
+  CREATED
+  STATUS_CHANGED
+  PRIORITY_CHANGED
+  ASSIGNED
+  TAGS_CHANGED
+  SUBJECT_CHANGED
+  PUBLIC_REPLY
+  INTERNAL_NOTE
+  FIRST_RESPONSE_BREACHED
+  RESOLUTION_BREACHED
+}
+
+enum NotificationKind {
+  TICKET_CREATED
+  CUSTOMER_REPLIED
+  AGENT_REPLIED
+  NOTE_ADDED
+  ASSIGNED
+  STATUS_CHANGED
+  SLA_BREACHED
+}
+
+enum EmailStatus {
+  SENT
+  LOGGED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  sessions        Session[]
+  memberships     Membership[]
+  requested       Ticket[]       @relation("Requester")
+  assigned        Ticket[]       @relation("Assignee")
+  firstResponded  Ticket[]       @relation("FirstResponder")
+  messages        Message[]
+  attachments     Attachment[]
+  events          TicketEvent[]
+  notifications   Notification[]
+  savedViews      SavedView[]
+  sentInvitations Invitation[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Workspace {
+  id         String   @id @default(cuid())
+  name       String
+  slug       String   @unique
+  timezone   String   @default("UTC")
+  /// When on, new tickets go to the available agent who was assigned least recently.
+  autoAssign Boolean  @default(false)
+  /// When off, the public portal shows sign-in only; new customers can't sign up.
+  portalOpen Boolean  @default(true)
+  /// Last ticket number handed out. Incremented under a row lock, so numbers never repeat.
+  ticketSeq  Int      @default(0)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  memberships   Membership[]
+  invitations   Invitation[]
+  slaPolicies   SlaPolicy[]
+  tickets       Ticket[]
+  tags          Tag[]
+  messages      Message[]
+  attachments   Attachment[]
+  events        TicketEvent[]
+  notifications Notification[]
+  emails        EmailMessage[]
+  savedViews    SavedView[]
+}
+
+model Membership {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  userId         String
+  role           Role
+  /// Agents can mark themselves away; round-robin skips them.
+  available      Boolean   @default(true)
+  /// Round-robin cursor: the agent assigned longest ago goes next.
+  lastAssignedAt DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  workspaceId String
+  email       String
+  role        Role
+  tokenHash   String    @unique
+  invitedById String
+  expiresAt   DateTime  @db.Timestamptz(3)
+  acceptedAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy   User      @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+}
+
+model SlaPolicy {
+  id                   String    @id @default(cuid())
+  workspaceId          String
+  priority             Priority
+  firstResponseMinutes Int
+  resolutionMinutes    Int
+  workspace            Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, priority])
+}
+
+model Ticket {
+  id                  String        @id @default(cuid())
+  workspaceId         String
+  number              Int
+  subject             String
+  status              TicketStatus  @default(OPEN)
+  priority            Priority      @default(NORMAL)
+  channel             TicketChannel @default(PORTAL)
+  requesterId         String
+  assigneeId          String?
+  firstResponderId    String?
+  createdAt           DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @db.Timestamptz(3)
+  lastActivityAt      DateTime      @default(now()) @db.Timestamptz(3)
+  firstResponseAt     DateTime?     @db.Timestamptz(3)
+  solvedAt            DateTime?     @db.Timestamptz(3)
+  closedAt            DateTime?     @db.Timestamptz(3)
+  reopenCount         Int           @default(0)
+  firstResponseDueAt  DateTime?     @db.Timestamptz(3)
+  resolutionDueAt     DateTime?     @db.Timestamptz(3)
+  /// Set once by the SLA sweep, so each breach notifies exactly once.
+  firstResponseBreachNotifiedAt DateTime? @db.Timestamptz(3)
+  resolutionBreachNotifiedAt    DateTime? @db.Timestamptz(3)
+  /// Generated column: to_tsvector of the subject (see migration).
+  subjectSearch       Unsupported("tsvector")?
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  requester     User           @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  assignee      User?          @relation("Assignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  firstResponder User?         @relation("FirstResponder", fields: [firstResponderId], references: [id], onDelete: SetNull)
+  messages      Message[]
+  attachments   Attachment[]
+  events        TicketEvent[]
+  tags          TicketTag[]
+  notifications Notification[]
+
+  @@unique([workspaceId, number])
+  @@index([workspaceId, status])
+  @@index([workspaceId, assigneeId])
+  @@index([workspaceId, requesterId])
+  @@index([workspaceId, createdAt])
+  @@index([subjectSearch], type: Gin)
+}
+
+model Tag {
+  id          String      @id @default(cuid())
+  workspaceId String
+  name        String
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tickets     TicketTag[]
+
+  @@unique([workspaceId, name])
+}
+
+model TicketTag {
+  ticketId String
+  tagId    String
+  ticket   Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tag      Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([ticketId, tagId])
+  @@index([tagId])
+}
+
+model Message {
+  id          String       @id @default(cuid())
+  workspaceId String
+  ticketId    String
+  authorId    String
+  body        String
+  /// Internal notes are visible to admins and agents only, never to customers.
+  internal    Boolean      @default(false)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  /// Generated column: to_tsvector of the body (see migration).
+  bodySearch  Unsupported("tsvector")?
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ticket      Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author      User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
+
+  @@index([ticketId, createdAt])
+  @@index([bodySearch], type: Gin)
+}
+
+model Attachment {
+  id          String    @id @default(cuid())
+  workspaceId String
+  ticketId    String
+  messageId   String
+  uploaderId  String
+  filename    String
+  contentType String
+  size        Int
+  sha256      String
+  /// Opaque key inside STORAGE_DIR. Never derived from the user's filename.
+  storageKey  String    @unique
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ticket      Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message     Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploader    User      @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([ticketId])
+}
+
+/// Append-only: a trigger rejects UPDATE and DELETE (see migration).
+model TicketEvent {
+  id          String    @id @default(cuid())
+  workspaceId String
+  ticketId    String
+  actorId     String?
+  type        EventType
+  fromValue   String?
+  toValue     String?
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ticket      Ticket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor       User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  workspaceId String
+  userId      String
+  ticketId    String?
+  kind        NotificationKind
+  title       String
+  body        String
+  readAt      DateTime?        @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket      Ticket?          @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([userId, workspaceId, readAt])
+}
+
+model EmailMessage {
+  id          String      @id @default(cuid())
+  workspaceId String?
+  to          String
+  subject     String
+  body        String
+  status      EmailStatus
+  error       String?
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  workspace   Workspace?  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+model SavedView {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      String
+  name        String
+  /// The queue's query string, e.g. "status=OPEN&priority=URGENT".
+  query       String
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, name])
+}
+
+model RateLimit {
+  key         String   @id
+  windowStart DateTime @db.Timestamptz(3)
+  count       Int
+}
