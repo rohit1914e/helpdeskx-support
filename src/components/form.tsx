@@ -44,7 +44,7 @@ export function Field({
       <Label htmlFor={id}>{label}</Label>
       {control}
       {error ? (
-        <p id={messageId} className="text-sm text-coral" role="alert">
+        <p id={messageId} className="text-sm text-rose" role="alert">
           {error}
         </p>
       ) : hint ? (
@@ -91,7 +91,7 @@ export function FormMessage({ state }: { state: FormState | undefined }) {
       role={state.ok ? "status" : "alert"}
       className={cn(
         "rounded-lg border px-3 py-2 text-sm",
-        state.ok ? "border-mint/30 bg-mint/10 text-mint" : "border-coral/30 bg-coral/10 text-coral",
+        state.ok ? "border-mint/30 bg-mint/10 text-mint" : "border-rose/30 bg-rose/10 text-rose",
       )}
     >
       {state.message}

@@ -1,26 +1,224 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, Consolas, monospace;
+  --font-display: var(--font-young-serif), Georgia, serif;
+  --color-manila: var(--manila);
+  --color-rose: var(--rose);
+  --color-sky: var(--sky);
+  --color-mint: var(--mint);
+  --color-amber: var(--amber);
+  --color-lilac: var(--lilac);
+  --color-carbon: var(--carbon);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/*
+ * HelpdeskX "Carbon copy" palette. The floor is the blue-black of carbon paper;
+ * the primary is manila ticket-stub paper; status colours borrow the white, blue,
+ * pink and green copies of a multipart support form.
+ */
+:root,
+.dark {
+  --carbon: #0e1120;
+  --manila: #e8cf8f;
+  --rose: #f2899f;
+  --sky: #8db5ff;
+  --mint: #7dd3ad;
+  --amber: #efb060;
+  --lilac: #b8a4f8;
+
+  --background: #0e1120;
+  --foreground: #ebe7dc;
+  --card: #151a2d;
+  --card-foreground: #ebe7dc;
+  --popover: #1a2036;
+  --popover-foreground: #ebe7dc;
+  --primary: #e8cf8f;
+  --primary-foreground: #1d1706;
+  --secondary: #1c2239;
+  --secondary-foreground: #ebe7dc;
+  --muted: #1c2239;
+  --muted-foreground: #9ea1b8;
+  --accent: #222944;
+  --accent-foreground: #ebe7dc;
+  --destructive: #f2899f;
+  --border: rgb(214 220 255 / 9%);
+  --input: rgb(214 220 255 / 14%);
+  --ring: #e8cf8f;
+  --chart-1: #8db5ff;
+  --chart-2: #7dd3ad;
+  --chart-3: #efb060;
+  --chart-4: #b8a4f8;
+  --chart-5: #f2899f;
+  --radius: 0.55rem;
+  --sidebar: #11152a;
+  --sidebar-foreground: #ebe7dc;
+  --sidebar-primary: #e8cf8f;
+  --sidebar-primary-foreground: #1d1706;
+  --sidebar-accent: #1c2239;
+  --sidebar-accent-foreground: #ebe7dc;
+  --sidebar-border: rgb(214 220 255 / 8%);
+  --sidebar-ring: #e8cf8f;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .font-display {
+    font-family: var(--font-young-serif), Georgia, serif;
+    font-weight: 400;
+    letter-spacing: -0.01em;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/*
+ * Ticket stub: the ticket number sits on a manila tab with a perforated edge,
+ * like the tear-off stub of a paper ticket.
+ */
+.stub {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem 0.1rem 0.7rem;
+  border-radius: 0.3rem;
+  background: color-mix(in oklab, var(--manila) 14%, transparent);
+  color: var(--manila);
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stub::before {
+  content: "";
+  position: absolute;
+  left: 0.22rem;
+  top: 0.2rem;
+  bottom: 0.2rem;
+  border-left: 1.5px dotted color-mix(in oklab, var(--manila) 55%, transparent);
+}
+
+/*
+ * The SLA fuse: a thin line that burns from the left as a target's time is used.
+ * --used is 0..1; the spark sits at the burn point while the clock is running.
+ */
+.fuse {
+  --used: 0;
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+  overflow: visible;
+}
+.fuse > .burn {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--used) * 100%);
+  border-radius: inherit;
+  background: var(--fuse-color, var(--mint));
+}
+.fuse[data-state="running"] > .spark {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--used) * 100%);
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 999px;
+  background: var(--fuse-color, var(--mint));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--fuse-color, var(--mint)) 25%, transparent);
+  animation: spark 1.6s ease-in-out infinite;
+}
+.fuse[data-state="breached"] {
+  --fuse-color: var(--rose);
+}
+.fuse[data-state="met"] {
+  --fuse-color: var(--mint);
+}
+.fuse[data-state="running"][data-heat="warm"] {
+  --fuse-color: var(--amber);
+}
+.fuse[data-state="running"][data-heat="hot"] {
+  --fuse-color: var(--rose);
+}
+@keyframes spark {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in oklab, var(--fuse-color, var(--mint)) 10%, transparent);
+  }
+}
+
+/* Internal notes: a dashed amber margin, like a sticky note clipped to the file copy. */
+.note-paper {
+  background: color-mix(in oklab, var(--amber) 7%, var(--card));
+  border: 1px dashed color-mix(in oklab, var(--amber) 45%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
