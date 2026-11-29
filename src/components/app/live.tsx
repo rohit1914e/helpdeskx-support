@@ -1,13 +1,31 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 type WireEvent = { kind: "ticket" | "message" | "note" | "notification"; scope: "public" | "internal" | "user"; number?: number };
 type Listener = (e: WireEvent) => void;
 type LiveState = "connecting" | "live" | "offline";
 
-const LiveContext = createContext<{ subscribe: (l: Listener) => () => void; state: LiveState } | null>(null);
+/** Connection state lives outside React so hydration always sees the server value ("connecting"). */
+function createStateStore() {
+  let value: LiveState = "connecting";
+  const subs = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (v: LiveState) => {
+      value = v;
+      subs.forEach((f) => f());
+    },
+    subscribe: (f: () => void) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+  };
+}
+type StateStore = ReturnType<typeof createStateStore>;
+
+const LiveContext = createContext<{ subscribe: (l: Listener) => () => void; state: StateStore } | null>(null);
 
 /**
  * One EventSource per page for the workspace's live channel. The stream only
@@ -16,12 +34,12 @@ const LiveContext = createContext<{ subscribe: (l: Listener) => () => void; stat
  */
 export function LiveProvider({ slug, children }: { slug: string; children: React.ReactNode }) {
   const listeners = useRef(new Set<Listener>());
-  const [state, setState] = useState<LiveState>("connecting");
+  const [state] = useState(createStateStore);
   const router = useRouter();
 
   useEffect(() => {
     const es = new EventSource(`/api/live/${slug}`);
-    es.addEventListener("ready", () => setState("live"));
+    es.addEventListener("ready", () => state.set("live"));
     es.addEventListener("change", (msg) => {
       let e: WireEvent;
       try {
@@ -31,9 +49,9 @@ export function LiveProvider({ slug, children }: { slug: string; children: React
       }
       for (const l of listeners.current) l(e);
     });
-    es.onerror = () => setState(es.readyState === EventSource.CLOSED ? "offline" : "connecting");
+    es.onerror = () => state.set(es.readyState === EventSource.CLOSED ? "offline" : "connecting");
     return () => es.close();
-  }, [slug]);
+  }, [slug, state]);
 
   // Notifications change the bell count in the layout, so any page refreshes for them.
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -86,9 +104,16 @@ export function LiveRefresh({ number, kinds }: { number?: number; kinds?: WireEv
   return null;
 }
 
+const noopSubscribe = () => () => {};
+
 export function LiveIndicator() {
   const ctx = useContext(LiveContext);
-  const state = ctx?.state ?? "offline";
+  const store = ctx?.state;
+  const state = useSyncExternalStore(
+    store?.subscribe ?? noopSubscribe,
+    () => store?.get() ?? "offline",
+    () => "connecting" as LiveState,
+  );
   const label = state === "live" ? "Live" : state === "connecting" ? "Connecting" : "Offline";
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground" role="status" aria-label={`Live updates: ${label.toLowerCase()}`}>

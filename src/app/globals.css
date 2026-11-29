@@ -222,3 +222,21 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The landing page's one orchestrated moment: the example fuse burns in once. */
+.hero-fuse > .burn {
+  animation: burn-in 2.2s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.hero-fuse > .spark {
+  animation: spark-in 2.2s cubic-bezier(0.3, 0.7, 0.4, 1) both, spark 1.6s ease-in-out 2.2s infinite;
+}
+@keyframes burn-in {
+  from {
+    width: 0;
+  }
+}
+@keyframes spark-in {
+  from {
+    left: 0;
+  }
+}

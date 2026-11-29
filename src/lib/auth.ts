@@ -149,3 +149,10 @@ export function safeNext(next: unknown, fallback = "/app"): string {
   if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return fallback;
   return next;
 }
+
+/** For pages: a role without the permission gets the same 404 as a stranger. */
+export async function requirePagePermission(slug: string, permission: Permission): Promise<WorkspaceContext> {
+  const ctx = await requireStaff(slug);
+  if (!can(ctx.role, permission)) notFound();
+  return ctx;
+}
